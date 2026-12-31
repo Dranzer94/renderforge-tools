@@ -13,6 +13,21 @@ cd "$SRC"
   ac_cv_lib_termcap_initscr=no ac_cv_lib_curses_initscr=no ac_cv_lib_ncurses_initscr=no \
   --disable-shared --enable-static --enable-nasm --disable-gtktest \
   --disable-dependency-tracking
+# LAME 4.1's MinGW frontend is wmain-only. frontend/Makefile appends
+# FRONTEND_UNICODE_LDFLAGS (-municode) plus FRONTEND_LDFLAGS to LDFLAGS, but
+# `make LDFLAGS=...` replaces that assignment, so the unicode startup is
+# dropped and the link fails with undefined WinMain. `override` beats the
+# command line; keep the static flags and restore the frontend ones.
+# LAME 4.0 has no FRONTEND_UNICODE_LDFLAGS; its FRONTEND_LDFLAGS is -static,
+# which the override keeps alongside the same static flags.
+frontend_ldflags="$(sed -n 's/^FRONTEND_LDFLAGS *= *//p' frontend/Makefile)"
+unicode_ldflags="$(sed -n 's/^FRONTEND_UNICODE_LDFLAGS *= *//p' frontend/Makefile)"
+sndfile_libs="$(sed -n 's/^SNDFILE_LIBS *= *//p' frontend/Makefile)"
+if [ -n "${frontend_ldflags}${unicode_ldflags}${sndfile_libs}" ]; then
+  printf '\noverride LDFLAGS := %s %s %s %s\n' \
+    "$LT_STATIC_LDFLAGS" "$frontend_ldflags" "$unicode_ldflags" "$sndfile_libs" \
+    >> frontend/Makefile
+fi
 make -j "$JOBS" LDFLAGS="$LT_STATIC_LDFLAGS"
 install_exe "$(find_exe lame.exe "$SRC/frontend")"
 install_doc "$SRC/COPYING" COPYING.txt
